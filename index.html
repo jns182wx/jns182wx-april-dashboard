@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JNS182WX April 2026 Weather Dashboard</title>
+
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --panel2: #1f2937;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #38bdf8;
+      --border: #334155;
+      --good: #86efac;
+      --warn: #fde68a;
+      --bad: #fca5a5;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: linear-gradient(135deg, #020617 0%, #0f172a 45%, #111827 100%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    header {
+      padding: 24px 28px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.8rem;
+      letter-spacing: 0.02em;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      max-width: 1100px;
+      line-height: 1.45;
+    }
+
+    main {
+      padding: 20px 28px 40px;
+      display: grid;
+      gap: 18px;
+    }
+
+    .panel {
+      background: rgba(17, 24, 39, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.22);
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(150px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+
+    label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    select, input, button {
+      width: 100%;
+      background: #020617;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 11px;
+      font-size: 0.95rem;
+    }
+
+    button {
+      cursor: pointer;
+      background: #075985;
+      border-color: #0284c7;
+      font-weight: 700;
+    }
+
+    button:hover {
+      background: #0369a1;
+    }
+
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(110px, 1fr));
+      gap: 10px;
+    }
+
+    .kpi {
+      background: rgba(31, 41, 55, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+    }
+
+    .kpi .name {
+      color: var(--muted);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 6px;
+    }
+
+    .kpi .value {
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: white;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+
+    .chart {
+      min-height: 430px;
+    }
+
+    .chart.small {
+      min-height: 390px;
+    }
+
+    .note {
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.45;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      text-align: right;
+      border-bottom: 1px solid var(--border);
+      padding: 8px 6px;
+      white-space: nowrap;
+    }
+
+    th:first-child, td:first-child {
+      text-align: left;
+    }
+
+    th {
+      color: var(--muted);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .table-wrap {
+      max-height: 420px;
+      overflow: auto;
+    }
+
+    @media (max-width: 1200px) {
+      .controls { grid-template-columns: repeat(3, 1fr); }
+      .kpis { grid-template-columns: repeat(4, 1fr); }
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 700px) {
+      header, main { padding-left: 14px; padding-right: 14px; }
+      .controls { grid-template-columns: 1fr; }
+      .kpis { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h1>JNS182WX April 2026 Weather Dashboard</h1>
+    <div class="subtitle">
+      Interactive 5-minute finalized weather dataset with hourly, 6-hour quarter, and daily summaries.
+      Wind direction uses vector averaging, because ordinary degree averages are a trap wearing a lab coat.
+    </div>
+  </header>
+
+  <main>
+    <section class="panel">
+      <div class="controls">
+        <div>
+          <label for="startDate">Start date</label>
+          <input id="startDate" type="date" value="2026-04-01" />
+        </div>
+        <div>
+          <label for="endDate">End date</label>
+          <input id="endDate" type="date" value="2026-04-30" />
+        </div>
+        <div>
+          <label for="variable">Variable</label>
+          <select id="variable"></select>
+        </div>
+        <div>
+          <label for="resolution">Resolution</label>
+          <select id="resolution">
+            <option value="5min">5-minute</option>
+            <option value="hourly" selected>Hourly</option>
+            <option value="quarter">6-hour quarters</option>
+            <option value="daily">Daily</option>
+          </select>
+        </div>
+        <div>
+          <label for="statistic">Statistic</label>
+          <select id="statistic">
+            <option value="mean" selected>Mean</option>
+            <option value="median">Median</option>
+            <option value="min">Minimum</option>
+            <option value="max">Maximum</option>
+            <option value="sum">Sum</option>
+            <option value="std">Std dev</option>
+            <option value="range">Range</option>
+            <option value="p10">P10</option>
+            <option value="p25">P25</option>
+            <option value="p75">P75</option>
+            <option value="p90">P90</option>
+          </select>
+        </div>
+        <div>
+          <label for="quarterFilter">Quarter filter</label>
+          <select id="quarterFilter">
+            <option value="all">All</option>
+            <option value="Q1">Q1 00-06</option>
+            <option value="Q2">Q2 06-12</option>
+            <option value="Q3">Q3 12-18</option>
+            <option value="Q4">Q4 18-24</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <section class="kpis" id="kpiPanel"></section>
+
+    <section class="panel">
+      <div id="mainChart" class="chart"></div>
+    </section>
+
+    <section class="grid-2">
+      <div class="panel">
+        <div id="quarterChart" class="chart small"></div>
+      </div>
+      <div class="panel">
+        <div id="heatmapChart" class="chart small"></div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="panel">
+        <div class="controls" style="grid-template-columns: repeat(3, minmax(120px, 1fr)); margin-bottom: 12px;">
+          <div>
+            <label for="windMetric">Wind metric</label>
+            <select id="windMetric">
+              <option value="wind_speed_mph">Wind speed</option>
+              <option value="gust_speed_mph">Gust speed</option>
+            </select>
+          </div>
+          <div>
+            <label for="calmThreshold">Calm threshold mph</label>
+            <input id="calmThreshold" type="number" step="0.1" value="1.0" />
+          </div>
+          <div>
+            <label>&nbsp;</label>
+            <button id="exportFiltered">Export filtered CSV</button>
+          </div>
+        </div>
+        <div id="windRose" class="chart small"></div>
+      </div>
+      <div class="panel">
+        <div id="windVector" class="chart small"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2 style="margin-top: 0;">Grouped Statistics Preview</h2>
+      <p class="note">
+        This table follows the selected resolution and variable. Export gives the current filtered raw rows, not this summary table yet.
+        Summary export is the next obvious upgrade, because software always asks for one more button like a needy raccoon.
+      </p>
+      <div class="table-wrap">
+        <table id="statsTable"></table>
+      </div>
+    </section>
+  </main>
+
+<script>
+const CSV_PATH = "data/jns182wx_april_2026_final_5min_table.csv";
+
+const variableMeta = {
+  temperature_f: { label: "Temperature", unit: "°F", defaultStat: "mean" },
+  humidity_pct: { label: "Humidity", unit: "%", defaultStat: "mean" },
+  dewpoint_f: { label: "Dewpoint", unit: "°F", defaultStat: "mean" },
+  estimated_real_feel_f: { label: "Estimated real feel", unit: "°F", defaultStat: "mean" },
+  vapor_pressure_deficit_kpa: { label: "Vapor pressure deficit", unit: "kPa", defaultStat: "mean" },
+  wind_speed_mph: { label: "Wind speed", unit: "mph", defaultStat: "mean" },
+  wind_direction_deg: { label: "Wind direction", unit: "°", defaultStat: "vector" },
+  gust_speed_mph: { label: "Gust speed", unit: "mph", defaultStat: "max" },
+  gust_direction_deg: { label: "Gust direction", unit: "°", defaultStat: "vector" },
+  solar_radiation_wm2: { label: "Solar radiation", unit: "W/m²", defaultStat: "mean" },
+  uv_index: { label: "UV index", unit: "", defaultStat: "max" },
+  estimated_evapotranspiration_in_5min: { label: "Estimated evapotranspiration", unit: "in", defaultStat: "sum" },
+  estimated_cloud_cover_pct_from_solar: { label: "Estimated cloud cover", unit: "%", defaultStat: "mean" }
+};
+
+let rawData = [];
+
+function parseNum(v) {
+  if (v === null || v === undefined || v === "" || v === "NaN") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseDateTime(row) {
+  return new Date(`${row.date}T${row.time}:00`);
+}
+
+function quarterOfHour(hour) {
+  if (hour < 6) return "Q1";
+  if (hour < 12) return "Q2";
+  if (hour < 18) return "Q3";
+  return "Q4";
+}
+
+function quantile(values, q) {
+  const arr = values.filter(v => Number.isFinite(v)).sort((a,b) => a-b);
+  if (!arr.length) return null;
+  const pos = (arr.length - 1) * q;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  if (lo === hi) return arr[lo];
+  return arr[lo] + (arr[hi] - arr[lo]) * (pos - lo);
+}
+
+function calcStat(values, stat) {
+  const arr = values.filter(v => Number.isFinite(v));
+  if (!arr.length) return null;
+  const sum = arr.reduce((a,b) => a+b, 0);
+  const mean = sum / arr.length;
+  if (stat === "mean") return mean;
+  if (stat === "sum") return sum;
+  if (stat === "min") return Math.min(...arr);
+  if (stat === "max") return Math.max(...arr);
+  if (stat === "median") return quantile(arr, 0.5);
+  if (stat === "p10") return quantile(arr, 0.10);
+  if (stat === "p25") return quantile(arr, 0.25);
+  if (stat === "p75") return quantile(arr, 0.75);
+  if (stat === "p90") return quantile(arr, 0.90);
+  if (stat === "range") return Math.max(...arr) - Math.min(...arr);
+  if (stat === "std") {
+    if (arr.length < 2) return 0;
+    const variance = arr.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / (arr.length - 1);
+    return Math.sqrt(variance);
+  }
+  return mean;
+}
+
+function vectorMeanDirection(rows, dirCol, speedCol) {
+  let sumU = 0, sumV = 0, totalWeight = 0;
+  rows.forEach(r => {
+    const dir = r[dirCol];
+    const speed = r[speedCol] ?? 1;
+    if (!Number.isFinite(dir) || !Number.isFinite(speed) || speed <= 0) return;
+    const rad = dir * Math.PI / 180;
+    const u = -speed * Math.sin(rad);
+    const v = -speed * Math.cos(rad);
+    sumU += u;
+    sumV += v;
+    totalWeight += speed;
+  });
+  if (!totalWeight) return null;
+  const meanU = sumU / totalWeight;
+  const meanV = sumV / totalWeight;
+  let deg = Math.atan2(-meanU, -meanV) * 180 / Math.PI;
+  if (deg < 0) deg += 360;
+  return deg;
+}
+
+function groupRows(rows, resolution) {
+  if (resolution === "5min") {
+    return rows.map(r => ({ key: r.datetime, label: r.datetime.toISOString().slice(0,16).replace("T", " "), rows: [r] }));
+  }
+
+  const groups = new Map();
+
+  rows.forEach(r => {
+    let key;
+    const d = r.datetime;
+    const date = r.date;
+    const h = d.getHours();
+
+    if (resolution === "hourly") {
+      key = `${date} ${String(h).padStart(2, "0")}:00`;
+    } else if (resolution === "quarter") {
+      key = `${date} ${quarterOfHour(h)}`;
+    } else {
+      key = date;
+    }
+
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(r);
+  });
+
+  return Array.from(groups.entries()).map(([key, rows]) => ({ key, label: key, rows }));
+}
+
+function filterData() {
+  const start = document.getElementById("startDate").value;
+  const end = document.getElementById("endDate").value;
+  const qf = document.getElementById("quarterFilter").value;
+  const startDt = new Date(`${start}T00:00:00`);
+  const endDt = new Date(`${end}T23:59:59`);
+
+  return rawData.filter(r => {
+    if (r.datetime < startDt || r.datetime > endDt) return false;
+    if (qf !== "all" && r.quarter !== qf) return false;
+    return true;
+  });
+}
+
+function formatValue(v, unit="") {
+  if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+  let digits = Math.abs(v) < 1 ? 3 : 2;
+  if (unit === "°") digits = 0;
+  return `${v.toFixed(digits)}${unit ? " " + unit : ""}`;
+}
+
+function updateKPIs(rows, variable) {
+  const meta = variableMeta[variable];
+  const kpi = document.getElementById("kpiPanel");
+  const vals = rows.map(r => r[variable]).filter(Number.isFinite);
+
+  let items;
+
+  if (variable.includes("direction_deg")) {
+    const speedCol = variable.startsWith("gust") ? "gust_speed_mph" : "wind_speed_mph";
+    const circularMean = vectorMeanDirection(rows, variable, speedCol);
+    const calm = rows.filter(r => Number.isFinite(r.wind_speed_mph) && r.wind_speed_mph < Number(document.getElementById("calmThreshold").value)).length;
+    items = [
+      ["Circular Mean", formatValue(circularMean, "°")],
+      ["Valid Count", vals.length],
+      ["Calm Count", calm],
+      ["Period Rows", rows.length],
+      ["Min Direction", formatValue(calcStat(vals, "min"), "°")],
+      ["Max Direction", formatValue(calcStat(vals, "max"), "°")],
+      ["Note", "Vector avg"],
+      ["Unit", "degrees"]
+    ];
+  } else {
+    items = [
+      ["Mean", formatValue(calcStat(vals, "mean"), meta.unit)],
+      ["Median", formatValue(calcStat(vals, "median"), meta.unit)],
+      ["Min", formatValue(calcStat(vals, "min"), meta.unit)],
+      ["Max", formatValue(calcStat(vals, "max"), meta.unit)],
+      ["Std Dev", formatValue(calcStat(vals, "std"), meta.unit)],
+      ["P90", formatValue(calcStat(vals, "p90"), meta.unit)],
+      ["Valid", vals.length],
+      ["Missing", rows.length - vals.length]
+    ];
+  }
+
+  kpi.innerHTML = items.map(([name, value]) => `
+    <div class="kpi"><div class="name">${name}</div><div class="value">${value}</div></div>
+  `).join("");
+}
+
+function updateMainChart(rows, variable, resolution, stat) {
+  const meta = variableMeta[variable];
+  const groups = groupRows(rows, resolution);
+
+  const x = [];
+  const y = [];
+
+  groups.forEach(g => {
+    x.push(g.label);
+    if (variable.includes("direction_deg")) {
+      const speedCol = variable.startsWith("gust") ? "gust_speed_mph" : "wind_speed_mph";
+      y.push(vectorMeanDirection(g.rows, variable, speedCol));
+    } else {
+      y.push(calcStat(g.rows.map(r => r[variable]), stat));
+    }
+  });
+
+  Plotly.newPlot("mainChart", [{
+    x, y,
+    type: "scatter",
+    mode: "lines+markers",
+    line: { width: 2 },
+    marker: { size: resolution === "5min" ? 3 : 6 },
+    hovertemplate: "%{x}<br>%{y:.3f}<extra></extra>"
+  }], {
+    title: `${meta.label} by ${resolution} (${variable.includes("direction") ? "vector mean" : stat})`,
+    paper_bgcolor: "rgba(0,0,0,0)",
+    plot_bgcolor: "rgba(0,0,0,0)",
+    font: { color: "#e5e7eb" },
+    margin: { t: 60, l: 60, r: 20, b: 80 },
+    xaxis: { gridcolor: "#334155" },
+    yaxis: { title: meta.unit, gridcolor: "#334155" }
+  }, {responsive: true});
+}
+
+function updateQuarterChart(rows, variable, stat) {
+  const meta = variableMeta[variable];
+  const quarters = ["Q1", "Q2", "Q3", "Q4"];
+  const y = quarters.map(q => {
+    const qr = rows.filter(r => r.quarter === q);
+    if (variable.includes("direction_deg")) {
+      const speedCol = variable.startsWith("gust") ? "gust_speed_mph" : "wind_speed_mph";
+      return vectorMeanDirection(qr, variable, speedCol);
+    }
+    return calcStat(qr.map(r => r[variable]), stat);
+  });
+
+  Plotly.newPlot("quarterChart", [{
+    x: quarters,
+    y,
+    type: "bar",
+    hovertemplate: "%{x}<br>%{y:.3f}<extra></extra>"
+  }], {
+    title: `6-hour quarter comparison: ${meta.label}`,
+    paper_bgcolor: "rgba(0,0,0,0)",
+    plot_bgcolor: "rgba(0,0,0,0)",
+    font: { color: "#e5e7eb" },
+    margin: { t: 60, l: 60, r: 20, b: 50 },
+    xaxis: { gridcolor: "#334155" },
+    yaxis: { title: meta.unit, gridcolor: "#334155" }
+  }, {responsive: true});
+}
+
+function updateHeatmap(rows, variable) {
+  const meta = variableMeta[variable];
+  const dates = Array.from(new Set(rawData.map(r => r.date))).sort();
+  const hours = Array.from({length: 24}, (_, i) => i);
+  const z = dates.map(date => {
+    return hours.map(hour => {
+      const subset = rows.filter(r => r.date === date && r.datetime.getHours() === hour);
+      if (variable.includes("direction_deg")) {
+        const speedCol = variable.startsWith("gust") ? "gust_speed_mph" : "wind_speed_mph";
+        return vectorMeanDirection(subset, variable, speedCol);
+      }
+      return calcStat(subset.map(r => r[variable]), "mean");
+    });
+  });
+
+  Plotly.newPlot("heatmapChart", [{
+    x: hours,
+    y: dates,
+    z,
+    type: "heatmap",
+    colorbar: { title: meta.unit }
+  }], {
+    title: `Date/hour heatmap: ${meta.label}`,
+    paper_bgcolor: "rgba(0,0,0,0)",
+    plot_bgcolor: "rgba(0,0,0,0)",
+    font: { color: "#e5e7eb" },
+    margin: { t: 60, l: 80, r: 20, b: 50 },
+    xaxis: { title: "Hour of day", gridcolor: "#334155" },
+    yaxis: { title: "Date", gridcolor: "#334155" }
+  }, {responsive: true});
+}
+
+function directionSector(deg, sectors=16) {
+  if (!Number.isFinite(deg)) return null;
+  const labels16 = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+  const idx = Math.round((deg % 360) / (360 / sectors)) % sectors;
+  return labels16[idx];
+}
+
+function speedBin(speed) {
+  if (!Number.isFinite(speed)) return null;
+  if (speed < 1) return "Calm <1";
+  if (speed < 3) return "1-3";
+  if (speed < 6) return "3-6";
+  if (speed < 10) return "6-10";
+  if (speed < 15) return "10-15";
+  return "15+";
+}
+
+function updateWindRose(rows) {
+  const metric = document.getElementById("windMetric").value;
+  const dirCol = metric === "gust_speed_mph" ? "gust_direction_deg" : "wind_direction_deg";
+  const sectors = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+  const bins = ["Calm <1","1-3","3-6","6-10","10-15","15+"];
+  const counts = {};
+  bins.forEach(b => counts[b] = Object.fromEntries(sectors.map(s => [s, 0])));
+
+  rows.forEach(r => {
+    const spd = r[metric];
+    const dir = r[dirCol];
+    const b = speedBin(spd);
+    const s = directionSector(dir);
+    if (!b || !s) return;
+    counts[b][s] += 1;
+  });
+
+  const traces = bins.map(b => ({
+    type: "barpolar",
+    r: sectors.map(s => counts[b][s]),
+    theta: sectors,
+    name: b
+  }));
+
+  Plotly.newPlot("windRose", traces, {
+    title: `Wind rose (${metric === "gust_speed_mph" ? "gust" : "wind speed"})`,
+    paper_bgcolor: "rgba(0,0,0,0)",
+    plot_bgcolor: "rgba(0,0,0,0)",
+    font: { color: "#e5e7eb" },
+    polar: {
+      bgcolor: "rgba(0,0,0,0)",
+      radialaxis: { gridcolor: "#334155" },
+      angularaxis: { gridcolor: "#334155" }
+    },
+    margin: { t: 60, l: 30, r: 30, b: 30 },
+    legend: { orientation: "h" }
+  }, {responsive: true});
+}
+
+function updateWindVector(rows) {
+  const sample = rows.filter(r => Number.isFinite(r.wind_speed_mph) && Number.isFinite(r.wind_direction_deg))
+                     .filter((_, i) => i % 12 === 0); // hourly-ish from 5-minute data
+
+  const x = [];
+  const y = [];
+  const text = [];
+
+  sample.forEach(r => {
+    const rad = r.wind_direction_deg * Math.PI / 180;
+    const u = -r.wind_speed_mph * Math.sin(rad);
+    const v = -r.wind_speed_mph * Math.cos(rad);
+    x.push(u);
+    y.push(v);
+    text.push(`${r.date} ${r.time}<br>${r.wind_speed_mph.toFixed(2)} mph from ${r.wind_direction_deg.toFixed(0)}°`);
+  });
+
+  Plotly.newPlot("windVector", [{
+    x, y, text,
+    mode: "markers",
+    type: "scatter",
+    marker: {
+      size: 7,
+      color: sample.map(r => r.wind_speed_mph),
+      colorbar: { title: "mph" }
+    },
+    hovertemplate: "%{text}<br>u=%{x:.2f}, v=%{y:.2f}<extra></extra>"
+  }], {
+    title: "Wind vector u/v scatter",
+    paper_bgcolor: "rgba(0,0,0,0)",
+    plot_bgcolor: "rgba(0,0,0,0)",
+    font: { color: "#e5e7eb" },
+    margin: { t: 60, l: 60, r: 20, b: 60 },
+    xaxis: { title: "u component", zeroline: true, gridcolor: "#334155" },
+    yaxis: { title: "v component", zeroline: true, gridcolor: "#334155", scaleanchor: "x", scaleratio: 1 }
+  }, {responsive: true});
+}
+
+function updateStatsTable(rows, variable, resolution, stat) {
+  const meta = variableMeta[variable];
+  const groups = groupRows(rows, resolution);
+  const preview = groups.slice(0, 250);
+
+  let html = "<thead><tr><th>Group</th><th>Value</th><th>Count</th><th>Min</th><th>Max</th></tr></thead><tbody>";
+  preview.forEach(g => {
+    const vals = g.rows.map(r => r[variable]).filter(Number.isFinite);
+    let value;
+    if (variable.includes("direction_deg")) {
+      const speedCol = variable.startsWith("gust") ? "gust_speed_mph" : "wind_speed_mph";
+      value = vectorMeanDirection(g.rows, variable, speedCol);
+    } else {
+      value = calcStat(vals, stat);
+    }
+    html += `<tr><td>${g.label}</td><td>${formatValue(value, meta.unit)}</td><td>${vals.length}</td><td>${formatValue(calcStat(vals, "min"), meta.unit)}</td><td>${formatValue(calcStat(vals, "max"), meta.unit)}</td></tr>`;
+  });
+  html += "</tbody>";
+  document.getElementById("statsTable").innerHTML = html;
+}
+
+function exportFilteredCSV() {
+  const rows = filterData();
+  const cols = ["date","time", ...Object.keys(variableMeta), "estimated_cloud_type_from_solar"];
+  const csv = Papa.unparse(rows.map(r => {
+    const out = {};
+    cols.forEach(c => out[c] = r[c] ?? "");
+    return out;
+  }));
+  const blob = new Blob([csv], {type: "text/csv;charset=utf-8"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "jns182wx_filtered_export.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function refreshDashboard() {
+  const rows = filterData();
+  const variable = document.getElementById("variable").value;
+  const resolution = document.getElementById("resolution").value;
+  const stat = document.getElementById("statistic").value;
+
+  updateKPIs(rows, variable);
+  updateMainChart(rows, variable, resolution, stat);
+  updateQuarterChart(rows, variable, stat);
+  updateHeatmap(rows, variable);
+  updateWindRose(rows);
+  updateWindVector(rows);
+  updateStatsTable(rows, variable, resolution, stat);
+}
+
+function initControls() {
+  const varSelect = document.getElementById("variable");
+  Object.entries(variableMeta).forEach(([key, meta]) => {
+    const opt = document.createElement("option");
+    opt.value = key;
+    opt.textContent = `${meta.label} (${key})`;
+    varSelect.appendChild(opt);
+  });
+  varSelect.value = "temperature_f";
+
+  document.querySelectorAll("select,input").forEach(el => {
+    el.addEventListener("change", () => {
+      if (el.id === "variable") {
+        const meta = variableMeta[el.value];
+        if (meta.defaultStat !== "vector") {
+          document.getElementById("statistic").value = meta.defaultStat;
+        }
+      }
+      refreshDashboard();
+    });
+  });
+
+  document.getElementById("exportFiltered").addEventListener("click", exportFilteredCSV);
+}
+
+Papa.parse(CSV_PATH, {
+  download: true,
+  header: true,
+  dynamicTyping: false,
+  skipEmptyLines: true,
+  complete: function(results) {
+    rawData = results.data.map(row => {
+      const dt = parseDateTime(row);
+      const out = {
+        date: row.date,
+        time: row.time,
+        datetime: dt,
+        quarter: quarterOfHour(dt.getHours()),
+        estimated_cloud_type_from_solar: row.estimated_cloud_type_from_solar
+      };
+      Object.keys(variableMeta).forEach(col => out[col] = parseNum(row[col]));
+      return out;
+    }).filter(r => r.datetime instanceof Date && !isNaN(r.datetime));
+
+    initControls();
+    refreshDashboard();
+  },
+  error: function(err) {
+    document.body.innerHTML = `<pre style="color:white;padding:20px;">CSV load failed: ${err}</pre>`;
+  }
+});
+</script>
+</body>
+</html>
